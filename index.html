@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Claim Packet Invariant Verifier | Unofficial Concept for Hesper AI</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :root {
+      --bg: #f8fafc; --surface: #ffffff; --subtle: #f1f5f9; --border: #e2e8f0;
+      --text: #0f172a; --muted: #475569; --soft: #64748b;
+      --primary: #0f766e; --primary-soft: rgba(15, 118, 110, 0.08);
+      --ok: #059669; --ok-soft: rgba(5, 150, 105, 0.1);
+      --warn: #b45309; --warn-soft: rgba(180, 83, 9, 0.1);
+      --bad: #dc2626; --bad-soft: rgba(220, 38, 38, 0.1);
+    }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 24px 18px 40px; }
+
+    .note-hero {
+      background: var(--surface); border: 1px solid var(--border);
+      border-left: 4px solid var(--primary); border-radius: 10px;
+      padding: 16px 20px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .note-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .note-eyebrow { font-size: 12px; font-weight: 600; color: var(--primary); }
+    .note-tag { font-size: 12px; color: var(--muted); background: var(--subtle); padding: 2px 10px; border-radius: 999px; }
+    .note-body { margin: 0; font-size: 14px; color: var(--text); line-height: 1.55; }
+
+    .controls-bar { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .title-block h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .title-block p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .controls-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+    .seg-group { display: inline-flex; background: var(--subtle); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+    .seg-btn {
+      border: 0; background: transparent; color: var(--muted); font-size: 12.5px;
+      font-weight: 500; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+      transition: background 150ms ease, color 150ms ease;
+    }
+    .seg-btn.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+
+    .workspace { margin-top: 18px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 16px; align-items: start; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .panel-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .panel-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    .panel-sub { font-size: 12px; color: var(--soft); }
+
+    .gauge-row { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 14px; }
+    .ring-wrap { position: relative; width: 58px; height: 58px; flex-shrink: 0; }
+    .ring-svg { transform: rotate(-90deg); width: 58px; height: 58px; }
+    .ring-bg { fill: none; stroke: var(--subtle); stroke-width: 6; }
+    .ring-fg { fill: none; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 450ms ease, stroke 250ms ease; }
+    .ring-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+
+    .check-list { padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+    .check-card {
+      border: 1px solid var(--border); border-radius: 8px; padding: 11px 12px; cursor: pointer;
+      transition: border-color 150ms ease, background 150ms ease;
+    }
+    .check-card:hover { border-color: var(--primary); }
+    .check-card.active { border-color: var(--primary); background: var(--primary-soft); }
+    .check-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .check-name { font-weight: 600; font-size: 13px; }
+    .check-desc { font-size: 12.5px; color: var(--muted); }
+
+    .pill { display: inline-flex; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); }
+    .pill.bad { background: var(--bad-soft); color: var(--bad); }
+
+    .doc-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+    .doc-block {
+      border: 1px solid var(--border); border-radius: 8px; padding: 11px 12px; background: var(--bg);
+      transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+    }
+    .doc-block.highlighted {
+      border-color: var(--primary); background: var(--primary-soft);
+      box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+    }
+    .doc-source { font-size: 11.5px; font-weight: 600; color: var(--soft); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .doc-excerpt { font-size: 12.5px; color: var(--text); }
+
+    .footer-note {
+      margin-top: 18px; font-size: 12px; color: var(--soft); display: flex; flex-wrap: wrap;
+      justify-content: space-between; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px;
+    }
+
+    @media (max-width: 820px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="note-hero" aria-label="Prototype Note">
+      <div class="note-top">
+        <span class="note-eyebrow">Unofficial concept by Khushboo Malik for Hesper AI (YC F26)</span>
+        <span class="note-tag">Synthetic Sample Data · No Real PHI</span>
+      </div>
+      <p class="note-body">
+        I was reading about Hesper AI's P&C claims agents and realized adjusters still benefit from a fast sanity check tying invoice math, policy limits, and file dates back to source pages. So I built a quick prototype adding inline line item and metadata checks inside the case file view on sample data. Would love your thoughts!
+      </p>
+    </section>
+
+    <div class="controls-bar">
+      <div class="title-block">
+        <h1 id="claimTitle"></h1>
+        <p id="claimMeta"></p>
+      </div>
+      <div class="controls-right">
+        <div class="seg-group">
+          <button class="seg-btn active" data-claim="auto" onclick="selectClaim('auto')">Auto Collision</button>
+          <button class="seg-btn" data-claim="water" onclick="selectClaim('water')">Commercial Water</button>
+        </div>
+        <div class="seg-group">
+          <button class="seg-btn" data-mode="before" onclick="setMode('before')">Before (Summary Only)</button>
+          <button class="seg-btn active" data-mode="enhanced" onclick="setMode('enhanced')">With Invariant Check</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Packet Invariant Checks</h2>
+          <span class="panel-sub mono">token: hsp_adj_••••(sample_token_masked)</span>
+        </div>
+        <div class="gauge-row" id="gaugeRow"></div>
+        <div class="check-list" id="checkList"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Source Evidence & Excerpts</h2>
+          <span class="panel-sub">Click a check on the left to highlight proof</span>
+        </div>
+        <div class="doc-body" id="docBody"></div>
+      </section>
+    </div>
+
+    <div class="footer-note">
+      <span>Unofficial concept by Khushboo Malik for Hesper AI · P&C Claims Forensics</span>
+      <span>Static HTML/CSS/JS · Synthetic data only</span>
+    </div>
+  </div>
+
+  <script>
+    const CLAIMS = {
+      auto: {
+        title: "Case File CLM-2026-8841 · Rear Bumper & ADAS Calibration",
+        meta: "FNOL Loss Date: 2026-12-08 · Submitted Total: $3,840 · Policy Limit: $50,000",
+        passed: 2, total: 4,
+        summaryHeadline: "2 of 4 invariants passed · Hold payout ($420 variance + EXIF mismatch)",
+        beforeHeadline: "Raw Agent Summary: Auto Repair Estimate $3,840 extracted (no cross-check run)",
+        checks: [
+          {
+            id: "math", name: "Invoice Line Item Sum vs Total", status: "bad", badge: "+$420 MISMATCH",
+            desc: "Extracted parts + labor sum to $3,420, but invoice grand total states $3,840.",
+            proofIdx: 0
+          },
+          {
+            id: "dup", name: "Duplicate OEM / Labor Code Guard", status: "ok", badge: "PASS",
+            desc: "All 6 OEM repair codes are distinct across shop estimate and supplement.",
+            proofIdx: 1
+          },
+          {
+            id: "exif", name: "Photo EXIF Timestamp vs FNOL Loss Date", status: "warn", badge: "DATE FLAG",
+            desc: "Bumper photo EXIF shows 2026-11-19 (19 days prior to reported 2026-12-08 loss).",
+            proofIdx: 2
+          },
+          {
+            id: "policy", name: "Coverage & Deductible Rule", status: "ok", badge: "PASS",
+            desc: "Collision active; $500 deductible applied cleanly with zero exclusion match.",
+            proofIdx: 3
+          }
+        ],
+        proofs: [
+          { src: "Estimate_ApexBody_p2.pdf · Totals Table", txt: "Parts $1,980 + Paint $640 + ADAS Calibration $800 = $3,420. Billed Grand Total: $3,840 (+$420 unitemized surcharge)." },
+          { src: "Estimate_ApexBody_p1.pdf · Line Items", txt: "OEM-88412 Rear Cover ($620), Sensor-210 ($1,360), Labor 8h ($640), Calibration ($800). Zero duplicate SKU hashes." },
+          { src: "IMG_4021.jpg · Metadata Header", txt: "EXIF DateTimeOriginal: 2026:11:19 16:42:11 | GPS: 28.6139 N, 77.2090 E | FNOL Reported Loss: 2026-12-08." },
+          { src: "Policy_PAC_99210.pdf · Sec 4.2", txt: "Collision Coverage Active (2026-01-01 to 2027-01-01). Per-occurrence deductible: $500. Rental rider: $45/day." }
+        ]
+      },
+      water: {
+        title: "Case File CLM-2026-8895 · Commercial Pipe Burst Mitigation",
+        meta: "FNOL Loss Date: 2026-12-06 · Submitted Total: $14,200 · Mold Sublimit: $10,000",
+        passed: 3, total: 4,
+        summaryHeadline: "3 of 4 invariants passed · Cap mold remediation at $10,000 sublimit",
+        beforeHeadline: "Raw Agent Summary: Mitigation invoice $14,200 extracted (sublimit unflagged)",
+        checks: [
+          {
+            id: "math", name: "Invoice Line Item Sum vs Total", status: "ok", badge: "PASS",
+            desc: "Dehumidifier days, extraction labor, and antimicrobial lines sum exactly to $14,200.",
+            proofIdx: 0
+          },
+          {
+            id: "dup", name: "Duplicate Mitigation Code Guard", status: "ok", badge: "PASS",
+            desc: "No overlapping equipment billing hours across Dec 6 to Dec 9 logs.",
+            proofIdx: 1
+          },
+          {
+            id: "exif", name: "Photo EXIF Timestamp vs FNOL Loss Date", status: "ok", badge: "PASS",
+            desc: "All 12 site moisture photos captured on 2026-12-06 after FNOL timestamp.",
+            proofIdx: 2
+          },
+          {
+            id: "policy", name: "Mold & Remediation Sublimit Rule", status: "warn", badge: "SUBLIMIT HIT",
+            desc: "Invoice requests $11,400 for mold containment, exceeding $10,000 policy sublimit by $1,400.",
+            proofIdx: 3
+          }
+        ],
+        proofs: [
+          { src: "DryPro_Invoice_119.pdf · Summary", txt: "Water Extraction $2,800 + Mold Containment $11,400 = $14,200. Arithmetic verified exact." },
+          { src: "DryPro_Equipment_Log.csv", txt: "Air Scrubber #4 (72h) and Dehumidifier #2 (72h) logged once per 24h billing cycle." },
+          { src: "Site_Photo_01.jpg · Metadata", txt: "EXIF DateTimeOriginal: 2026:12:06 09:14:03 (matches FNOL 07:30 report)." },
+          { src: "Policy_COM_4481.pdf · Endorsement B", txt: "Limited Fungi, Wet Rot, or Bacteria Coverage Sublimit: $10,000 aggregate per policy year." }
+        ]
+      }
+    };
+
+    let currentClaim = "auto";
+    let currentMode = "enhanced";
+    let activeCheckIdx = 0;
+
+    function selectClaim(c) {
+      currentClaim = c;
+      activeCheckIdx = c === "auto" ? 0 : 3;
+      document.querySelectorAll('[data-claim]').forEach(b => b.classList.toggle('active', b.dataset.claim === c));
+      render();
+    }
+
+    function setMode(m) {
+      currentMode = m;
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+      render();
+    }
+
+    function pickCheck(idx) {
+      activeCheckIdx = idx;
+      render();
+    }
+
+    function render() {
+      const d = CLAIMS[currentClaim];
+      const enhanced = currentMode === "enhanced";
+      document.getElementById("claimTitle").textContent = d.title;
+      document.getElementById("claimMeta").textContent = d.meta;
+
+      const r = 23;
+      const circ = 2 * Math.PI * r;
+      const ratio = enhanced ? (d.passed / d.total) : 1;
+      const offset = circ * (1 - ratio);
+      const stroke = !enhanced ? "#64748b" : (d.passed === d.total ? "var(--ok)" : (d.passed >= 3 ? "var(--warn)" : "var(--bad)"));
+
+      document.getElementById("gaugeRow").innerHTML = `
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 58 58">
+            <circle class="ring-bg" cx="29" cy="29" r="${r}" />
+            <circle class="ring-fg" cx="29" cy="29" r="${r}" stroke="${stroke}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
+          </svg>
+          <div class="ring-label">${enhanced ? `${d.passed}/${d.total}` : "Raw"}</div>
+        </div>
+        <div>
+          <div style="font-weight:700; font-size:13.5px;">${enhanced ? d.summaryHeadline : d.beforeHeadline}</div>
+          <div style="font-size:12px; color:var(--muted);">${enhanced ? "Click any invariant below to inspect its exact source excerpt." : "Toggle 'With Invariant Check' to surface math, EXIF, and sublimit mismatches."}</div>
+        </div>
+      `;
+
+      document.getElementById("checkList").innerHTML = d.checks.map((c, idx) => {
+        const pillCls = enhanced ? c.status : "ok";
+        const pillTxt = enhanced ? c.badge : "EXTRACTED";
+        return `
+          <div class="check-card ${idx === activeCheckIdx ? 'active' : ''}" onclick="pickCheck(${idx})">
+            <div class="check-top">
+              <span class="check-name">${c.name}</span>
+              <span class="pill ${pillCls}">${pillTxt}</span>
+            </div>
+            <div class="check-desc">${enhanced ? c.desc : "Field extracted into summary without invariant verification."}</div>
+          </div>
+        `;
+      }).join("");
+
+      const targetProof = d.checks[activeCheckIdx].proofIdx;
+      document.getElementById("docBody").innerHTML = d.proofs.map((p, idx) => `
+        <div class="doc-block ${enhanced && idx === targetProof ? 'highlighted' : ''}">
+          <div class="doc-source">${p.src}</div>
+          <div class="doc-excerpt">${p.txt}</div>
+        </div>
+      `).join("");
+    }
+
+    render();
+  </script>
+</body>
+</html>
